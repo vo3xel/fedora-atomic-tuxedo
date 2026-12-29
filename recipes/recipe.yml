@@ -1,0 +1,62 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+name: fedora-atomic-tuxedo
+description: Fedora Silverblue GNOME image for the TUXEDO InfinityBook Pro 14 Gen9 AMD.
+base-image: ghcr.io/ublue-os/silverblue-main
+image-version: "45"
+platforms:
+  - linux/amd64
+
+modules:
+  - type: dnf
+    install:
+      packages:
+        - kernel-devel-matched
+        - gcc
+        - make
+        - mokutil
+
+  - type: dnf
+    install:
+      packages:
+        - https://rpm.tuxedocomputers.com/fedora/45/x86_64/base/tuxedo-repository-1.0.3-1.fc45.noarch.rpm
+
+  - type: script
+    secrets:
+      - type: file
+        source: ./secrets/mok.key
+        mount:
+          type: file
+          destination: /run/secrets/tuxedo-mok.key
+      - type: file
+        source: ./secrets/mok.der
+        mount:
+          type: file
+          destination: /run/secrets/tuxedo-mok.der
+    snippets:
+      - |
+        set -euo pipefail
+        test -s /run/secrets/tuxedo-mok.key
+        test -s /run/secrets/tuxedo-mok.der
+
+        install -D -m 0644 /run/secrets/tuxedo-mok.der /etc/pki/dkms/MOK.der
+        install -d -m 0755 /etc/dkms/framework.conf.d
+        cat > /etc/dkms/framework.conf.d/99-local-mok.conf <<'EOF'
+        try_sign_modules=true
+        mok_signing_key="/run/secrets/tuxedo-mok.key"
+        mok_certificate="/run/secrets/tuxedo-mok.der"
+        EOF
+
+        dnf5 install -y tuxedo-drivers
+        rm /etc/dkms/framework.conf.d/99-local-mok.conf
+
+  - type: dnf
+    repos:
+      cleanup: true
+      files:
+        - vscode.repo
+      keys:
+        - https://packages.microsoft.com/keys/microsoft.asc
+    install:
+      packages:
+        - code
